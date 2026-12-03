@@ -29,16 +29,25 @@ else
   echo "守护心跳: 无（守护进程未启动过）"
 fi
 
-# 唤醒锁：dumpsys 需要能读 power 服务；读不到就跳过，不当作错误
+# 唤醒锁：Termux 的 uid 没有 android.permission.DUMP，`dumpsys power` 会被
+# Permission Denial 拒绝，因此手机上无法自检。这里如实说明，避免误报「未持有」
+# 把人引向错误的排查方向；真要确认就用电脑上的 adb 命令。
 if command -v dumpsys >/dev/null 2>&1; then
-  if dumpsys power 2>/dev/null | grep -q "termux:service-wakelock"; then
-    echo "唤醒锁:   已持有（后台不会被冻结）"
-  else
-    echo "唤醒锁:   未持有（会被系统冻结！检查 Termux:API 是否安装、通知权限是否开启）"
-  fi
+  POWER_DUMP=$(dumpsys power 2>&1)
+  case "$POWER_DUMP" in
+    *"termux:service-wakelock"*)
+      echo "唤醒锁:   已持有（后台可保活）" ;;
+    *"Permission Denial"*|"")
+      echo "唤醒锁:   无法自检（Termux 无 DUMP 权限）。查证请在电脑上运行："
+      echo "          adb shell dumpsys power | grep termux:service-wakelock" ;;
+    *)
+      echo "唤醒锁:   未持有（会被系统冻结！检查 Termux:API 是否安装、通知权限是否开启）" ;;
+  esac
 fi
 
-RESTARTS=$(grep -c '次重启' "$TOOLS/service.log" 2>/dev/null || echo 0)
+# grep -c 无匹配时会输出 "0" 且返回 1，直接用 `|| echo 0` 会得到两行 "0"，故分开处理
+RESTARTS=$(grep -c '次重启' "$TOOLS/service.log" 2>/dev/null || true)
+[ -n "$RESTARTS" ] || RESTARTS=0
 echo "自动重启: 累计 ${RESTARTS} 次"
 
 echo "--- 访问地址 ---"
