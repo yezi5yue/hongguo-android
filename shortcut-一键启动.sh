@@ -73,29 +73,36 @@ fi
 
 # ---------- 4. 等网页服务就绪 ----------
 title "等待服务就绪"
-ready=0
-i=0
-while [ "$i" -lt 20 ]; do
-  if curl -fsS -m 3 -o /dev/null "$HEALTH" 2>/dev/null; then ready=1; break; fi
-  printf '.'
-  sleep 2
-  i=$((i + 1))
-done
-printf '\n'
-
-if [ "$ready" != "1" ]; then
-  warn "服务无响应，强制重启一次…"
-  bash "$TOOLS/stop.sh" >/dev/null 2>&1 || true
-  pkill -f 'hongguo-android/daemon.sh' >/dev/null 2>&1 || true
-  sleep 3
-  nohup bash "$TOOLS/daemon.sh" >/dev/null 2>&1 &
-  i=0
-  while [ "$i" -lt 15 ]; do
-    if curl -fsS -m 3 -o /dev/null "$HEALTH" 2>/dev/null; then ready=1; break; fi
+probe(){ curl -fsS -m 2 -o /dev/null "$HEALTH" 2>/dev/null; }
+wait_health(){                       # $1 = 最多轮次，每轮 2 秒
+  local n=$1 i=0
+  while [ "$i" -lt "$n" ]; do
+    probe && return 0
     printf '.'
     sleep 2
     i=$((i + 1))
   done
+  return 1
+}
+
+ready=0
+if probe; then
+  ready=1
+elif pgrep -f 'server/src/main.js' >/dev/null 2>&1; then
+  # 进程在却不响应：可能刚启动，也可能被冻结。给它 10 秒，别急着杀
+  dim "服务进程在，但暂未响应，稍等…"
+  wait_health 5 && ready=1
+fi
+
+if [ "$ready" != "1" ]; then
+  # 没有进程响应就立刻重启，不再空等。被「一键清理」杀掉后，
+  # 原来这里要先轮询 40 秒才判定失败，白等了一段没意义的时间。
+  warn "服务未运行，正在重启…"
+  bash "$TOOLS/stop.sh" >/dev/null 2>&1 || true
+  pkill -f 'hongguo-android/daemon.sh' >/dev/null 2>&1 || true
+  sleep 3
+  nohup bash "$TOOLS/daemon.sh" >/dev/null 2>&1 &
+  wait_health 18 && ready=1
   printf '\n'
 fi
 
