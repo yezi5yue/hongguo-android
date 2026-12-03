@@ -13,6 +13,34 @@ else
   echo "服务: 未运行 / 无响应"
 fi
 echo "守护: $(pgrep -f 'hongguo-android/daemon.sh' >/dev/null 2>&1 && echo 运行中 || echo 未运行)"
+
+# ── 保活自检 ────────────────────────────────────────────────────────────
+# 这一段专门用来回答「一会儿没用就打不开」：到底是服务挂了，还是整个 Termux 被系统
+# 冻结了。三种信息缺一不可。
+HB="$TOOLS/daemon.hb"
+if [ -f "$HB" ]; then
+  HB_AGE=$(( $(date +%s) - $(cat "$HB" 2>/dev/null || echo 0) ))
+  if [ "$HB_AGE" -le 60 ]; then
+    echo "守护心跳: ${HB_AGE}s 前（正常）"
+  else
+    echo "守护心跳: ${HB_AGE}s 前（异常！守护进程已被系统冻结，自愈能力失效）"
+  fi
+else
+  echo "守护心跳: 无（守护进程未启动过）"
+fi
+
+# 唤醒锁：dumpsys 需要能读 power 服务；读不到就跳过，不当作错误
+if command -v dumpsys >/dev/null 2>&1; then
+  if dumpsys power 2>/dev/null | grep -q "termux:service-wakelock"; then
+    echo "唤醒锁:   已持有（后台不会被冻结）"
+  else
+    echo "唤醒锁:   未持有（会被系统冻结！检查 Termux:API 是否安装、通知权限是否开启）"
+  fi
+fi
+
+RESTARTS=$(grep -c '次重启' "$TOOLS/service.log" 2>/dev/null || echo 0)
+echo "自动重启: 累计 ${RESTARTS} 次"
+
 echo "--- 访问地址 ---"
 echo "本机浏览器:  http://127.0.0.1:$PORT"
 # 热点地址：各家 ROM 网段不同（原生 Android 是 192.168.43.x，OPPO 是 192.168.224.x），
