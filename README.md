@@ -6,6 +6,7 @@
 
 | 项目 | 地址 | 说明 |
 |---|---|---|
+| **部署脚本**（本仓库） | <https://github.com/yezi5yue/hongguo-android> | 就是你现在看的这份。只含部署脚本，不含上游源码 |
 | **红果短剧网页版**（上游本体） | <https://github.com/sunnysky123/hongguo-web> | 纯 Node.js 自托管播放器，零第三方依赖。选剧、取播放地址、界面全在它里面 |
 | **移动端增强补丁** | <https://github.com/yezi5yue/hongguo-mobile-patch> | 独立补丁层，只加 `mobile.css` + `mobile.js`，把上游套成手机界面，**不改上游源码** |
 | Termux | <https://f-droid.org/packages/com.termux/> | Android 上的 Linux 终端环境（务必 F-Droid 版，Play 版已停更） |
@@ -47,17 +48,30 @@
 
 ### 2. 把 `install.sh` 传到手机
 
-任选一种：
+**最省事：直接在手机 Termux 里 clone 整个仓库**（顺带拿到 `hg`、`daemon.sh` 等全部脚本，以后 `git pull` 就能更新）：
+
+```bash
+pkg install -y git
+git clone https://github.com/yezi5yue/hongguo-android.git
+cd hongguo-android
+bash install.sh
+```
+
+`install.sh` 会检测到自己和那些脚本在同一个目录，优先使用它们，而不是用内嵌的兜底版本。
+
+**或者只传单个文件**，任选一种：
 - 用微信/QQ 把 `install.sh` 发到手机，保存到「下载」目录；
 - 或用 `adb push install.sh /sdcard/Download/`；
-- 或直接在 Termux 里下载（若你把脚本放到了可访问的地址）。
+- 或在 Termux 里 `curl -fsSLO https://raw.githubusercontent.com/yezi5yue/hongguo-android/main/install.sh`。
 
-然后在 Termux 里授予存储权限并找到文件：
+用后三种方式的话，先授予存储权限并找到文件：
 
 ```bash
 termux-setup-storage          # 首次会弹权限确认，点允许
 ls ~/storage/downloads/       # 微信保存的文件通常在这里（或 ~/storage/shared/Download）
 ```
+
+> 国内网络 clone 慢可以把域名换成镜像：`https://gh-proxy.com/https://github.com/yezi5yue/hongguo-android.git`
 
 ### 3. 执行一键安装
 
@@ -78,30 +92,26 @@ bash ~/storage/downloads/install.sh
 热点设备用:  http://192.168.224.xx:8787   （以你手机上 status.sh 实际打印为准）
 ```
 
-### 4. 装上移动端界面增强
+### 4. 移动端界面增强（已自动完成）
 
 上游是桌面版布局，手机上要横向拖动才能看全。手机界面由独立的补丁层提供：
 [`yezi5yue/hongguo-mobile-patch`](https://github.com/yezi5yue/hongguo-mobile-patch)。
 
-一行装好（给 `install.sh` 同目录下没带补丁文件的情况兜底）：
+**`install.sh` 会自动处理**：本地已有 `~/hongguo-mobile/` 就沿用，没有就从补丁仓库拉（jsDelivr → raw.githubusercontent → gh-proxy 三源回退），然后注入上游 `web/index.html`。正常情况下你不用做任何事。
+
+装完落在 `~/hongguo-mobile/`（`mobile.css` / `mobile.js` / `mpatch.sh`），注入方式是在 `index.html` 里插两行带版本指纹的引用（`mobile.css?v=xxxxxxxx`、`mobile.js?v=xxxxxxxx`），原文件备份为 `index.html.orig`，**不改上游任何逻辑代码**。
+
+只有在这两种情况才需要手动补：
 
 ```bash
+# ① install.sh 提示"未获取到补丁"（网络问题）→ 手动跑一次
 curl -fsSL https://cdn.jsdelivr.net/gh/yezi5yue/hongguo-mobile-patch@main/i.sh | bash
+
+# ② 补丁仓库更新了，想立即用上（否则等下次自动更新）
+hg mobile
 ```
 
-装完会落到 `~/hongguo-mobile/`（`mobile.css` / `mobile.js` / `mpatch.sh`），并自动注入到上游 `web/index.html`。
-
-- `install.sh` 也会自动找：如果同目录或 `~/storage/downloads/` 里有 `mobile.css`、`mobile.js`、`mpatch.sh`，会一起部署，不必再跑上面那条。
-- 注入方式是在 `index.html` 里插两行带版本指纹的引用（`mobile.css?v=xxxxxxxx`、`mobile.js?v=xxxxxxxx`），原文件备份为 `index.html.orig`，**不改上游任何逻辑代码**。
-- 上游发新版后 `update.sh` 会自动重新注入，不会退回桌面版。
-
-验证：
-
-```bash
-hg mobile      # 只重新注入一次
-```
-
-浏览器强制刷新后，顶栏变成「两行式」、列表变成双列卡片，即为生效。
+浏览器强制刷新后，顶栏变成「两行式」、列表变成双列卡片，即为生效。上游发新版后 `update.sh` 会自动重新注入，不会退回桌面版。
 
 ### 5. 关掉电池优化（否则锁屏后可能被杀）
 

@@ -390,11 +390,35 @@ for d in "$SELF_DIR" "$HOME" "/sdcard/Download"; do
 done
 
 MPATCH="$HOME/hongguo-mobile/mpatch.sh"
+
+# 本地没有补丁时，直接从补丁仓库拉一份。
+# 这样 clone 本仓库后 `bash install.sh` 一条命令就能全自动，不用再手动跑 i.sh。
+PATCH_REPO="yezi5yue/hongguo-mobile-patch"
+PATCH_REFS=(
+  "https://cdn.jsdelivr.net/gh/$PATCH_REPO@main"
+  "https://raw.githubusercontent.com/$PATCH_REPO/main"
+  "https://gh-proxy.com/https://raw.githubusercontent.com/$PATCH_REPO/main"
+)
+if [ ! -f "$MPATCH" ]; then
+  log "本机无移动端补丁，尝试从 $PATCH_REPO 获取"
+  mkdir -p "$HOME/hongguo-mobile"
+  for base in "${PATCH_REFS[@]}"; do
+    if curl -fsSL -m 25 -o "$HOME/hongguo-mobile/mobile.css" "$base/mobile.css" 2>/dev/null \
+    && curl -fsSL -m 25 -o "$HOME/hongguo-mobile/mobile.js"  "$base/mobile.js"  2>/dev/null \
+    && curl -fsSL -m 25 -o "$HOME/hongguo-mobile/mpatch.sh"  "$base/mpatch.sh"  2>/dev/null; then
+      chmod +x "$HOME/hongguo-mobile/mpatch.sh"
+      log "补丁已下载（来源 $(printf '%s' "$base" | sed -E 's#https?://([^/]+)/.*#\1#')）"
+      break
+    fi
+  done
+fi
+
 if [ -f "$MPATCH" ]; then
   bash "$MPATCH" "$ROOT" >>"$LOG" 2>&1 && log "已注入移动端增强层" \
     || log "警告：移动端增强注入失败"
 else
-  log "未发现移动端增强补丁（~/hongguo-mobile/），跳过"
+  log "未获取到移动端增强补丁，界面将保持桌面版布局（不影响使用）"
+  log "  手动补装: curl -fsSL https://cdn.jsdelivr.net/gh/$PATCH_REPO@main/i.sh | bash"
 fi
 
 # ---------- 7. 启动 ----------
