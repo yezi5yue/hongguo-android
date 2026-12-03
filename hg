@@ -1,0 +1,82 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# 红果短剧网页版 · 快捷命令
+# 用法： hg <子命令>
+#   update | up      检查并更新到上游最新版
+#   status | st      查看服务状态与访问地址
+#   start            启动服务（后台守护）
+#   stop             停止服务
+#   restart | rs     重启服务
+#   mobile           重新注入移动端增强层
+#   open | o         在浏览器打开网页
+#   log              查看最近服务日志
+TOOLS="$HOME/hongguo-android"
+ROOT="$HOME/hongguo-web"
+C="${1:-help}"
+
+case "$C" in
+  update|up)
+    bash "$TOOLS/update.sh"
+    ;;
+  status|st)
+    bash "$TOOLS/status.sh"
+    ;;
+  start)
+    if pgrep -f 'hongguo-android/daemon.sh' >/dev/null 2>&1; then
+      echo "守护进程已在运行"
+    else
+      nohup bash "$TOOLS/daemon.sh" >/dev/null 2>&1 &
+      sleep 3
+      echo "已启动守护进程"
+    fi
+    bash "$TOOLS/status.sh" | head -6
+    ;;
+  stop)
+    bash "$TOOLS/stop.sh"
+    ;;
+  restart|rs)
+    bash "$TOOLS/stop.sh" >/dev/null 2>&1 || true
+    pkill -f 'hongguo-android/daemon.sh' 2>/dev/null || true
+    sleep 2
+    nohup bash "$TOOLS/daemon.sh" >/dev/null 2>&1 &
+    sleep 4
+    bash "$TOOLS/status.sh" | head -6
+    ;;
+  mobile|m)
+    if [ -f "$HOME/hongguo-mobile/mpatch.sh" ]; then
+      bash "$HOME/hongguo-mobile/mpatch.sh" "$ROOT"
+    else
+      echo "未找到移动端增强层（~/hongguo-mobile/）"
+      echo "重新部署："
+      echo "  curl -fsSL https://cdn.jsdelivr.net/gh/yezi5yue/hongguo-mobile-patch@main/i.sh | bash"
+      echo "项目地址：https://github.com/yezi5yue/hongguo-mobile-patch"
+      exit 1
+    fi
+    ;;
+  open|o)
+    # am start 比 termux-open-url 少一跳，实测更稳
+    if am start -a android.intent.action.VIEW -d "http://127.0.0.1:8787/" >/dev/null 2>&1; then
+      echo "已打开 http://127.0.0.1:8787/"
+    else
+      echo "打不开浏览器，请手动访问 http://127.0.0.1:8787/"
+    fi
+    ;;
+  log)
+    tail -30 "$TOOLS/service.log" 2>/dev/null || echo "(暂无日志)"
+    ;;
+  help|*)
+    cat <<'EOF'
+红果短剧网页版 · 快捷命令
+
+  hg update    检查并更新到上游最新版（自动重新注入手机界面增强）
+  hg status    查看服务状态与访问地址
+  hg start     启动服务
+  hg stop      停止服务
+  hg restart   重启服务
+  hg mobile    重新注入移动端增强层
+  hg open      在浏览器打开网页
+  hg log       查看最近服务日志
+
+首次使用建议：hg status 确认服务在跑，再用浏览器打开提示的地址。
+EOF
+    ;;
+esac

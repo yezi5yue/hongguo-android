@@ -1,0 +1,45 @@
+#!/data/data/com.termux/files/usr/bin/bash
+ROOT="$HOME/hongguo-web"
+TOOLS="$HOME/hongguo-android"
+PORT="${HG_PORT:-8787}"
+PIDFILE="$TOOLS/service.pid"
+echo "=== 红果短剧网页版 状态 ==="
+echo "版本: $(grep -m1 '"version"' "$ROOT/package.json" 2>/dev/null | sed -E 's/.*: *"([^"]+)".*/\1/')"
+# 以 health 接口为准判断服务是否真的可用（PID 文件可能因重启而记录到已退出的进程）
+if command -v curl >/dev/null 2>&1 && curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$PORT/health" 2>/dev/null; then
+  REAL_PID=$(pgrep -f 'server/src/main.js' 2>/dev/null | head -1)
+  echo "服务: 运行中${REAL_PID:+ (PID $REAL_PID)}"
+else
+  echo "服务: 未运行 / 无响应"
+fi
+echo "守护: $(pgrep -f 'hongguo-android/daemon.sh' >/dev/null 2>&1 && echo 运行中 || echo 未运行)"
+echo "--- 访问地址 ---"
+echo "本机浏览器:  http://127.0.0.1:$PORT"
+# 热点地址：各家 ROM 网段不同（原生 Android 是 192.168.43.x，OPPO 是 192.168.224.x），
+# 必须动态读 ap0 的实际 IP。
+# 注意：带接口名的 `ifconfig ap0` 要读 /proc/net/dev，在 SELinux 下会被拒（Limited output），
+# 所以用无参数的 ifconfig 再按接口名筛。
+AP_IP=$(ifconfig 2>/dev/null | awk '
+  /^[a-zA-Z0-9_.]+:/ { ifc=$1; sub(":","",ifc) }
+  ifc=="ap0" && /inet / { print $2; exit }')
+if [ -z "$AP_IP" ] && command -v ip >/dev/null 2>&1; then
+  AP_IP=$(ip -4 addr show ap0 2>/dev/null | awk '/inet /{print $2; exit}' | cut -d/ -f1)
+fi
+if [ -n "$AP_IP" ]; then
+  echo "热点设备用:  http://$AP_IP:$PORT   （连本机热点的手机/平板填这个）"
+else
+  echo "热点:        未开启（开启个人热点后重跑本脚本）"
+fi
+# 连路由器 WiFi 时另外给出的局域网地址
+WLAN_IP=$(ifconfig 2>/dev/null | awk '
+  /^[a-zA-Z0-9_.]+:/ { ifc=$1; sub(":","",ifc) }
+  ifc=="wlan0" && /inet / { print $2; exit }')
+if [ -n "$WLAN_IP" ] && [ "$WLAN_IP" != "$AP_IP" ]; then
+  echo "同一WiFi用:  http://$WLAN_IP:$PORT"
+fi
+echo "提示: 已连热点的设备若打不开，先确认它拿到的网关段与本机热点一致"
+echo "      （另一台手机看 WiFi 详情页里的「网关」地址）"
+echo "--- 最近更新检查 ---"
+tail -5 "$TOOLS/update.log" 2>/dev/null || echo "(暂无)"
+echo "--- 最近服务日志 ---"
+tail -5 "$TOOLS/service.log" 2>/dev/null || echo "(暂无)"

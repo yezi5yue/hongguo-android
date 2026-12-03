@@ -1,0 +1,21 @@
+# ── 移动端补丁层由独立仓库维护，不在此重复（避免版本漂移）──────────────
+# https://github.com/yezi5yue/hongguo-mobile-patch
+mobile.css
+mobile.js
+mpatch.sh
+
+# ── 第三方 APK：体积大且有分发版权，请从官方 releases 下载 ──────────────
+*.apk
+
+# ── 运行时产物与日志 ────────────────────────────────────────────────
+*.log
+*.pid
+apikeys.json
+backup-*/
+_update_new/
+.update.lock/
+mobile_setup_result.txt
+
+# ── 系统 ────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
